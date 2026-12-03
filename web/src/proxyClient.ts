@@ -250,7 +250,7 @@ export interface RelatedAttractionRow {
   signguName: string;
 }
 
-interface RelatedEnvelope {
+export interface RelatedEnvelope {
   items: RelatedAttractionRow[];
   empty: boolean;
   totalCount: number | null;

@@ -1,11 +1,12 @@
 import type { RelatedAttractionRow } from "./proxyClient";
+import { formatBaseYm } from "./relatedFallback";
 
 export type RelatedState =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "empty" }
-  | { status: "success"; items: RelatedAttractionRow[] };
+  | { status: "success"; items: RelatedAttractionRow[]; baseYm?: string };
 
 /**
  * 업스트림 rlteRank 는 **기준 관광지별** 순위다. 시군구의 여러 기준 관광지에서
@@ -50,16 +51,23 @@ export default function RelatedSection({ state }: { state: RelatedState }) {
         </div>
       )}
       {state.status === "success" && (
-        <ul className="divide-y divide-default rounded-md border border-default bg-surface text-sm">
-          {dedupeByName(state.items).map((item) => (
-            <li key={item.name} className="p-3">
-              {item.name}{" "}
-              <span className="text-xs text-text-subtle">
-                ({item.category}, {item.signguName})
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div>
+          {state.baseYm && (
+            <p className="mb-2 text-xs text-text-subtle">
+              {formatBaseYm(state.baseYm)} 기준
+            </p>
+          )}
+          <ul className="divide-y divide-default rounded-md border border-default bg-surface text-sm">
+            {dedupeByName(state.items).map((item) => (
+              <li key={item.name} className="p-3">
+                {item.name}{" "}
+                <span className="text-xs text-text-subtle">
+                  ({item.category}, {item.signguName})
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );

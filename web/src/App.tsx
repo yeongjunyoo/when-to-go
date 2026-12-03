@@ -3,12 +3,12 @@ import {
   fetchSidoList,
   fetchSigunguList,
   collectAttractionsStreaming,
-  fetchRelatedTop5,
   SidoRegion,
   ProxyError,
   CollectIntegrity,
   AttractionRow,
 } from "./proxyClient";
+import { fetchRelatedWithFallback } from "./relatedFallback";
 import { toSignguCd, isSejong, SEJONG_SIGNGU_CD, normalizeRegnCd } from "./regionCodes";
 import { groupAttractionsAlphabetically } from "./sortAttractions";
 import AttractionDetail from "./AttractionDetail";
@@ -57,17 +57,6 @@ type PoiState =
   | { status: "incomplete"; failureReason?: string }
   | { status: "success"; index: PoiIndex };
 
-// baseYm은 티맵 연관 데이터의 월별 스냅샷 파라미터다. 실측 계약값(202605)을
-// 그대로 하드코딩하지 않고, 요청 시점 기준 전월(YYYYMM)을 런타임에 계산한다 —
-// 업스트림이 최신 월 스냅샷만 유지하므로 고정 상수는 곧 낡는다.
-function currentBaseYm(): string {
-  const now = new Date();
-  const prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const yyyy = prevMonth.getFullYear();
-  const mm = String(prevMonth.getMonth() + 1).padStart(2, "0");
-  return `${yyyy}${mm}`;
-}
-
 export default function App() {
   const [sido, setSido] = useState<SidoState>({ status: "loading" });
   const [selectedSido, setSelectedSido] = useState<SidoRegion | null>(null);
@@ -99,6 +88,8 @@ export default function App() {
     setSelectedSigngu(null);
     setCollect({ status: "idle" });
     setSelectedAttraction(null);
+    setPoi({ status: "idle" });
+    setRelated({ status: "idle" });
 
     if (isSejong(region.code)) {
       // Sejong: single-tier special city — no signgu sub-selection step.
@@ -211,15 +202,19 @@ export default function App() {
     };
   }, [selectedSido, selectedSigngu]);
 
-  // B3: 티맵 연관 관광지 상위 5개 — 데이터 없는 시군구(경기도 화성시)는 빈 상태로 명시.
+  // B3: 티맵 연관 관광지 상위 5개 — 전월 미발행 시 직전 3개월(M-1~M-3) 순차 폴백, 데이터 없는 시군구(경기도 화성시)는 빈 상태로 명시.
   useEffect(() => {
     if (!selectedSido || !selectedSigngu) return;
     let cancelled = false;
     setRelated({ status: "loading" });
-    fetchRelatedTop5(normalizeRegnCd(selectedSido.code), selectedSigngu.code, currentBaseYm())
-      .then((envelope) => {
+    fetchRelatedWithFallback(normalizeRegnCd(selectedSido.code), selectedSigngu.code)
+      .then((result) => {
         if (cancelled) return;
-        setRelated(envelope.empty ? { status: "empty" } : { status: "success", items: envelope.items });
+        setRelated(
+          result.empty
+            ? { status: "empty" }
+            : { status: "success", items: result.items, baseYm: result.baseYm ?? undefined }
+        );
       })
       .catch((err) => {
         if (cancelled) return;
